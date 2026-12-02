@@ -101,7 +101,10 @@ export default function WizardScreen({
   resumeDraft,
   retryFailed,
   onChangeProvider,
+  onViewResult,
 }: {
+  /** Opens the finished job's original-beside-translation view. */
+  onViewResult?: (jobId: string) => void;
   /** Asks the app to swap the provider (restarting the engine) and come back
    * to this draft's estimate. Offered only while the draft has not started. */
   onChangeProvider?: (jobId: string) => void;
@@ -812,6 +815,13 @@ export default function WizardScreen({
           {state.runError && <p role="alert">{state.runError}</p>}
           {bestEffortSummary && <p>{bestEffortSummary}</p>}
           {outputLocation && <p>{outputLocation}</p>}
+          {state.jobId && onViewResult && (
+            <div className="actions">
+              <button className="primary" onClick={() => state.jobId && onViewResult(state.jobId)}>
+                Ver la traducción →
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -27,7 +27,7 @@ const NO_KEY = "sin-clave";
 type View =
   | { name: "library" }
   | { name: "translate"; resumeJobId?: string; draft?: boolean; retryFailed?: boolean }
-  | { name: "compare"; jobId: string; title: string };
+  | { name: "compare"; jobId: string; title?: string };
 
 /**
  * App shell: session-only API key entry + sidecar lifecycle (T7a), then
@@ -229,6 +229,7 @@ export default function App() {
                     setPanelOpen(true);
                   }}
                   onRestartSidecar={() => void handleRestartSidecar()}
+                  onViewResult={(jobId) => setView({ name: "compare", jobId })}
                 />
               )}
             </>
