@@ -12,9 +12,13 @@ GET /jobs lists every stored job, newest first (read-only).
 GET /jobs/{id}/chunks pages through the stored source/translation pairs
 (`offset`, `limit` <= MAX_CHUNKS_LIMIT, `only_problems`) for the side-by-side
 view; it is read-only.
+POST /library/open shows the library folder in the system file browser.
 """
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -106,6 +110,17 @@ def _delete_library_file(job: Job) -> bool:
         return True
     except (OSError, ValueError):
         return False
+
+
+def open_in_file_browser(path: Path) -> None:
+    """Show *path* in the system file browser (Explorer, Finder, or whatever
+    xdg-open picks). Raises OSError when it cannot be launched."""
+    if sys.platform == "win32":
+        os.startfile(path)  # type: ignore[attr-defined]  # Windows-only API
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
 
 
 def create_app(
@@ -266,6 +281,21 @@ def create_app(
         return DeleteJobResponse(
             deleted=True, file_deleted=_delete_library_file(deleted)
         )
+
+    @app.post("/library/open")
+    def open_library() -> dict[str, str]:
+        """Open the library folder in the system file browser, creating it
+        first so it works before the first translation. 500 when the file
+        browser cannot be launched."""
+        folder = library_dir()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            open_in_file_browser(folder)
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500, detail=f"Could not open {folder}: {exc}"
+            ) from exc
+        return {"path": str(folder)}
 
     @app.post("/jobs", response_model=JobResponse, status_code=201)
     def create_job(payload: CreateJobRequest) -> JobResponse:

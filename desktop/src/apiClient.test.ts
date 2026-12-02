@@ -6,6 +6,7 @@ import {
   getNarrators,
   getOllamaModels,
   deleteJob,
+  openLibraryFolder,
   updateJobModel,
   listJobs,
   putGlossary,
@@ -276,6 +277,29 @@ describe("deleteJob", () => {
     );
 
     await expect(deleteJob(BASE, "secret", "job-1")).rejects.toThrow("HTTP 409: running");
+  });
+});
+
+describe("openLibraryFolder", () => {
+  it("POSTs /library/open with the token and returns the folder", async () => {
+    const body = { path: "C:\\Users\\me\\Borgesica" };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => body });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await openLibraryFolder(BASE, "secret")).toEqual(body);
+    expect(fetchMock).toHaveBeenCalledWith(`${BASE}/library/open`, {
+      method: "POST",
+      headers: { "X-Borgesica-Token": "secret" },
+    });
+  });
+
+  it("throws with the status and body when the folder cannot be opened", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => "nope" }),
+    );
+
+    await expect(openLibraryFolder(BASE, "secret")).rejects.toThrow("HTTP 500: nope");
   });
 });
 

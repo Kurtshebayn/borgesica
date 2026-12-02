@@ -1145,8 +1145,17 @@ label:has(> input[type="checkbox"]) {
 
 .library-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--s-3);
+}
+
+.library-actions .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Square, as tall as its text neighbours (44px). */
+  width: 2.75rem;
+  padding: 0;
 }
 
 .filters {
