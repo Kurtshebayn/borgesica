@@ -10,9 +10,11 @@ import {
   displayNumber,
   nextOffset,
   offsetForChunk,
+  pageSize,
   pageSummary,
   parseInline,
   previousOffset,
+  repeatsSource,
   translationText,
 } from "./compare";
 
@@ -85,7 +87,7 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    getChunks(baseUrl, token, jobId, { offset, limit: COMPARE_PAGE_SIZE, onlyProblems })
+    getChunks(baseUrl, token, jobId, { offset, limit: pageSize(onlyProblems), onlyProblems })
       .then((p) => !cancelled && setPage(p))
       .catch((err) => !cancelled && setError(String(err)));
     return () => {
@@ -95,9 +97,40 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
 
   const chunks = page?.chunks ?? [];
   const summary = page ? pageSummary(page.total, page.offset, chunks.length) : null;
-  const next = page ? nextOffset(page.total, offset, COMPARE_PAGE_SIZE) : null;
-  const previous = previousOffset(offset, COMPARE_PAGE_SIZE);
+  const size = pageSize(onlyProblems);
+  const next = page ? nextOffset(page.total, offset, size) : null;
+  const previous = previousOffset(offset, size);
   const problems = job ? job.failed_count + job.best_effort_count : 0;
+
+  // Shown above and below the chunks, so a long one needs no scrolling to move on.
+  const pager = (
+    <>
+      <span>
+        {summary
+          ? onlyProblems
+            ? `Problema ${summary.from} de ${summary.total}`
+            : `Fragmentos ${summary.from}–${summary.to} de ${summary.total}`
+          : ""}
+      </span>
+      <span className="pager">
+        <button
+          type="button"
+          disabled={previous === null}
+          onClick={() => previous !== null && setOffset(previous)}
+        >
+          ← Anterior
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={next === null}
+          onClick={() => next !== null && setOffset(next)}
+        >
+          Siguiente →
+        </button>
+      </span>
+    </>
+  );
 
   function toggleProblems(checked: boolean) {
     setOnlyProblems(checked);
@@ -167,6 +200,7 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
         </aside>
 
         <div className="compare-main">
+          <div className="compare-foot compare-pager-top">{pager}</div>
           <div className="compare-cols compare-cols-head">
             <span />
             <span>Original</span>
@@ -195,9 +229,11 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
                 </p>
                 <div className="compare-target">
                   {label && <span className="compare-tag">{label}</span>}
-                  <p>
-                    <InlineText text={translationText(c)} />
-                  </p>
+                  {!repeatsSource(c) && (
+                    <p>
+                      <InlineText text={translationText(c)} />
+                    </p>
+                  )}
                   {kind === "failed" && c.candidate && (
                     <div className="compare-candidate">
                       <div className="compare-candidate-head">
@@ -225,28 +261,7 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
               </Fragment>
             );
           })}
-          <div className="compare-foot">
-            <span>
-              {summary ? `Fragmentos ${summary.from}–${summary.to} de ${summary.total}` : ""}
-            </span>
-            <span className="pager">
-              <button
-                type="button"
-                disabled={previous === null}
-                onClick={() => previous !== null && setOffset(previous)}
-              >
-                ← Anterior
-              </button>
-              <button
-                type="button"
-                className="primary"
-                disabled={next === null}
-                onClick={() => next !== null && setOffset(next)}
-              >
-                Siguiente →
-              </button>
-            </span>
-          </div>
+          <div className="compare-foot">{pager}</div>
         </div>
       </div>
     </section>

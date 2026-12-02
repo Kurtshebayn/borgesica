@@ -34,6 +34,19 @@ export function translationText(chunk: ChunkItem): string {
   return chunk.translation ?? "";
 }
 
+/** True when the translation column would only repeat the original (a failed
+ * chunk, or one shipped untouched): showing it again is noise. */
+export function repeatsSource(chunk: ChunkItem): boolean {
+  const text = translationText(chunk).trim();
+  return text !== "" && text === chunk.source.trim();
+}
+
+/** Problems are read one at a time (each can carry a notice and a candidate,
+ * so a page of them is a wall); the whole book reads in pages. */
+export function pageSize(onlyProblems: boolean): number {
+  return onlyProblems ? 1 : COMPARE_PAGE_SIZE;
+}
+
 /**
  * Turns the engine's validator messages for a failed chunk into one plain
  * Spanish explanation. The messages are English and technical ("placeholder

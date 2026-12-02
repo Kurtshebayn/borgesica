@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ChunkItem } from "./apiTypes";
 import {
+  COMPARE_PAGE_SIZE,
   candidateWarning,
+  pageSize,
+  repeatsSource,
   chunkKind,
   displayNumber,
   explainFailure,
@@ -56,6 +59,28 @@ describe("translationText", () => {
 
   it("is empty for a pending chunk", () => {
     expect(translationText(chunk({ status: "PENDING", translation: null }))).toBe("");
+  });
+});
+
+describe("repeatsSource", () => {
+  it("is true for a failed chunk, whose column would only repeat the original", () => {
+    expect(repeatsSource(chunk({ status: "FAILED", translation: null }))).toBe(true);
+  });
+
+  it("is true for a best-effort chunk left identical to the source, ignoring edge spaces", () => {
+    expect(repeatsSource(chunk({ best_effort: true, translation: " source text\n" }))).toBe(true);
+  });
+
+  it("is false for a real translation and for a pending chunk", () => {
+    expect(repeatsSource(chunk())).toBe(false);
+    expect(repeatsSource(chunk({ status: "PENDING", translation: null }))).toBe(false);
+  });
+});
+
+describe("pageSize", () => {
+  it("shows problems one at a time and the full book in pages", () => {
+    expect(pageSize(true)).toBe(1);
+    expect(pageSize(false)).toBe(COMPARE_PAGE_SIZE);
   });
 });
 
