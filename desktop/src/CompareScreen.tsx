@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { acceptFailedChunk, getChunks, getNarrators, getStatus } from "./apiClient";
+import { acceptFailedChunk, getChunks, getNarrators, getStatus, listJobs } from "./apiClient";
 import type { ChunksResponse, JobResponse, NarratorChapter } from "./apiTypes";
 import {
   COMPARE_PAGE_SIZE,
@@ -38,6 +38,22 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
   const [accepting, setAccepting] = useState<number | null>(null);
   // Bumped after keeping a candidate so the page and the counts are re-read.
   const [reload, setReload] = useState(0);
+  // Opened straight from a finished run, the caller has no title: look it up.
+  const [fetchedTitle, setFetchedTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (title) return;
+    let cancelled = false;
+    listJobs(baseUrl, token)
+      .then((r) => {
+        const found = r.jobs.find((j) => j.id === jobId);
+        if (!cancelled) setFetchedTitle(found ? found.title : jobId);
+      })
+      .catch(() => !cancelled && setFetchedTitle(jobId));
+    return () => {
+      cancelled = true;
+    };
+  }, [baseUrl, token, jobId, title]);
 
   async function keepCandidate(index: number) {
     setAccepting(index);
@@ -100,7 +116,7 @@ export default function CompareScreen({ baseUrl, token, jobId, title, onBack, on
             {job ? `${job.completed_chunks}/${job.total_chunks} fragmentos · $${job.cost_usd.toFixed(3)}` : "Cargando…"}
             {problems > 0 && <span className="flag"> · {problems} con problemas</span>}
           </p>
-          <h2>{title ?? jobId}</h2>
+          <h2>{title ?? fetchedTitle ?? "Cargando…"}</h2>
           </div>
           {job && job.failed_count > 0 && onRetryFailed && (
             <div className="compare-retry">
