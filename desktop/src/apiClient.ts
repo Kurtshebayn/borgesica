@@ -80,6 +80,15 @@ export function deleteJob(
   }).then(asJson<DeleteJobResponse>);
 }
 
+/** Asks the engine to show the library folder (where every translation
+ * lands) in the system file browser. Resolves with the folder's path. */
+export function openLibraryFolder(baseUrl: string, token: string): Promise<{ path: string }> {
+  return fetch(`${baseUrl}/library/open`, {
+    method: "POST",
+    headers: authHeaders(token),
+  }).then(asJson<{ path: string }>);
+}
+
 /** Changes a draft job's model; the engine refuses once the job has started. */
 export function updateJobModel(
   baseUrl: string,
