@@ -849,6 +849,10 @@ button.chapter[data-active="true"] {
   color: var(--text-muted);
 }
 
+.compare-pager-top {
+  border-bottom: 1px solid var(--rule);
+}
+
 .pager {
   display: flex;
   gap: var(--s-2);
