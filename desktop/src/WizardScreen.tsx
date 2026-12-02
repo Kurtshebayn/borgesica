@@ -574,6 +574,11 @@ export default function WizardScreen({
               Elegir archivo
             </button>
           </div>
+          <p className="hint">
+            Pensado para originales en inglés. Con otros idiomas suele funcionar, sobre todo en
+            subtítulos, pero el glosario, el narrador y la estimación de costo pueden ser menos
+            precisos.
+          </p>
           {state.fileError && <p role="alert">{state.fileError}</p>}
           <label>
             Modelo
