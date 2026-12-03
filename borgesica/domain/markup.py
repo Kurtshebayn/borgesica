@@ -42,6 +42,7 @@ Design:
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import NamedTuple
 
@@ -208,6 +209,49 @@ def segment_count(text: str) -> int:
     """Number of ``\\n\\n``-separated segments, counted exactly as the writers
     split (raw string, no normalization)."""
     return len(text.split("\n\n"))
+
+
+# Below this many cues the length evidence is too thin to call a shift.
+_SHIFT_MIN_CUES = 8
+# How much closer the translation must sit to the source LINES than to the
+# cues. Measured 2026-12-03 over every saved SRT chunk: every chunk above
+# 0.1 that was inspected (20) was a real shift.
+_SHIFT_MARGIN = 0.1
+# Spanish renders run ~15% longer than the English they translate; the
+# constant softens very short items.
+_SHIFT_EXPANSION = 1.15
+_SHIFT_SOFTENING = 8
+
+
+def _length_distance(sources: list[int], translations: list[int]) -> float:
+    return sum(
+        abs(math.log((t + _SHIFT_SOFTENING) / (s * _SHIFT_EXPANSION + _SHIFT_SOFTENING)))
+        for s, t in zip(sources, translations)
+    ) / len(translations)
+
+
+def follows_source_lines(cues: list[str], translations: list[str]) -> bool:
+    """True when an SRT translation array, though it has one item per cue,
+    renders the source LINES instead: item k is line k, so every cue after
+    the first two-line one shows another cue's text.
+
+    A count check cannot see this when the model splits some cues and merges
+    or drops others (12 of 136 chunks of a real film shipped shifted). Item
+    lengths can: they track the lengths of what they translate, so a shifted
+    array sits clearly closer to the line lengths than to the cue lengths.
+    Abstains (False) with fewer than 8 cues, without a two-line cue, or when
+    the counts differ, which is rejected elsewhere. Catches most shifts, not
+    those that begin in the last few cues of a chunk.
+    """
+    if len(cues) != len(translations) or len(cues) < _SHIFT_MIN_CUES:
+        return False
+    lines = [line for cue in cues for line in cue.split("\n")]
+    if len(lines) == len(cues):
+        return False
+    lengths = [len(t) for t in translations]
+    by_cue = _length_distance([len(c) for c in cues], lengths)
+    by_line = _length_distance([len(line) for line in lines[: len(cues)]], lengths)
+    return by_cue - by_line > _SHIFT_MARGIN
 
 
 def validate_segments(original: str, translated: str) -> bool:

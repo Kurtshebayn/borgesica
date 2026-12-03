@@ -89,6 +89,7 @@ from borgesica.domain.glossary import (
     seed_character_gender,
 )
 from borgesica.domain.markup import (
+    follows_source_lines,
     reinsert,
     restore_tags,
     salvage_placeholders,
@@ -1004,6 +1005,14 @@ class TranslationOrchestrator:
                 # per-cue raw text so segmentation stays correct; those tags
                 # then travel un-tokenized for this chunk only.
                 placeholder_segments = [cb["text"] for cb in cue_batches]
+            # A cue's own line breaks are display wrapping, not structure:
+            # models answer a two-line cue with two array items, which on a
+            # real film was 35 of 37 rejected attempts. The SrtWriter re-wraps
+            # every cue to line_length, so sending each cue on one line loses
+            # nothing.
+            placeholder_segments = [
+                " ".join(seg.split("\n")) for seg in placeholder_segments
+            ]
             user_prompt = _indexed_segments(placeholder_segments)
             system = (
                 f"{system}\n\n"
@@ -1102,6 +1111,22 @@ class TranslationOrchestrator:
                         chunk.index,
                         attempt + 1,
                     )
+                if cue_batches and validate_segments(
+                    chunk.source_text, translated_text
+                ) and follows_source_lines(
+                    chunk.source_text.split("\n\n"), translated_text.split("\n\n")
+                ):
+                    # Right count, wrong cues: the model rendered source LINE
+                    # k as item k. Placing it would show every later cue's
+                    # text under another cue's timing — reject it like a count
+                    # mismatch and retry.
+                    validation_issues.append(
+                        f"attempt {attempt + 1}: cue shift (the translation "
+                        "follows the source lines, not its cues)"
+                    )
+                    segment_mismatched = True
+                    _remember_rejected(restore_tags(translated_text, tag_registry))
+                    continue
                 if validate_segments(chunk.source_text, translated_text):
                     # Structure can be perfect while the LANGUAGE is wrong: a
                     # real run shipped one chunk translated into Chinese

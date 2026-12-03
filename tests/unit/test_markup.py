@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from borgesica.domain.markup import (
+    follows_source_lines,
     reinsert,
     restore_tags,
     strip,
@@ -655,3 +656,49 @@ def test_salvage_falls_back_to_plain_text_when_pairs_are_broken():
     out = salvage_placeholders(ph, broken, registry)
 
     assert "⟦" not in out and "<" not in out
+
+
+# ---------------------------------------------------------------------------
+# follows_source_lines() — silent SRT shift
+# ---------------------------------------------------------------------------
+
+# Eight cues: long two-line cues alternating with short one-line ones, the
+# shape of real dialogue subtitles.
+_CUES = [
+    "I feel like she was about to\nmake an important point.",
+    "Okay.",
+    "So the question would be like,\nwould there be a role for her",
+    "No.",
+    "Because I think it will yield\nresults that will surprise everyone.",
+    "Hm?",
+    "But it takes time and energy\nand effort and somebody to care.",
+    "So.",
+]
+
+
+def _translation_of(texts: list[str]) -> list[str]:
+    """Stand-in Spanish: 15% longer than what it renders, as measured."""
+    return ["z" * round(len(" ".join(t.split("\n"))) * 1.15) for t in texts]
+
+
+def test_follows_source_lines_flags_a_translation_that_tracks_lines() -> None:
+    """The model answered line by line: item k renders source LINE k, so the
+    count still matches while every cue after the first two-line one carries
+    another cue's text (12/136 chunks of a real film shipped like this)."""
+    lines = [line for cue in _CUES for line in cue.split("\n")]
+    assert follows_source_lines(_CUES, _translation_of(lines[: len(_CUES)]))
+
+
+def test_follows_source_lines_accepts_an_aligned_translation() -> None:
+    assert not follows_source_lines(_CUES, _translation_of(_CUES))
+
+
+def test_follows_source_lines_abstains_without_enough_evidence() -> None:
+    """Fewer than 8 cues, no two-line cue, or a count mismatch (already
+    rejected elsewhere): nothing to tell apart."""
+    lines = [line for cue in _CUES for line in cue.split("\n")]
+    short = _CUES[:6]
+    assert not follows_source_lines(short, _translation_of(lines[:6]))
+    one_line = [" ".join(c.split("\n")) for c in _CUES]
+    assert not follows_source_lines(one_line, _translation_of(lines[:8]))
+    assert not follows_source_lines(_CUES, _translation_of(_CUES)[:7])

@@ -60,6 +60,7 @@ export function explainFailure(reasons: string[] | undefined): string {
   }
   const lost = list.some((r) => r.includes("placeholder mismatch"));
   const merged = list.find((r) => r.includes("segment count mismatch"));
+  const shifted = list.some((r) => r.includes("cue shift"));
   const provider = list.find((r) => r.includes("provider error"));
   const script = list.some((r) => r.includes("script, not"));
   const parts: string[] = [];
@@ -74,6 +75,11 @@ export function explainFailure(reasons: string[] | undefined): string {
       m
         ? `el modelo unió o separó párrafos: devolvió ${m[2]} en vez de ${m[1]}`
         : "el modelo unió o separó párrafos",
+    );
+  }
+  if (shifted) {
+    parts.push(
+      "el modelo tradujo línea por línea en vez de subtítulo por subtítulo, así que cada texto quedaba en el subtítulo equivocado",
     );
   }
   if (provider) parts.push("el proveedor devolvió un error al traducirlo");

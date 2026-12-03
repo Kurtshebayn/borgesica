@@ -171,6 +171,13 @@ describe("explainFailure", () => {
     expect(text).toContain("conserva el texto original");
   });
 
+  it("explains a subtitle translation shifted onto the wrong cues", () => {
+    const text = explainFailure([
+      "attempt 1: cue shift (the translation follows the source lines, not its cues)",
+    ]);
+    expect(text).toContain("subtítulo equivocado");
+  });
+
   it("names a provider error", () => {
     expect(explainFailure(["attempt 1: provider error (timeout)"])).toContain("proveedor");
   });

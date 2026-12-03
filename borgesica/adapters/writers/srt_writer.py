@@ -18,6 +18,7 @@ by splitting on "\n\n" and aligning positionally with the original cue metadata.
 from __future__ import annotations
 
 import logging
+import re
 import textwrap
 from datetime import timedelta
 
@@ -92,6 +93,30 @@ def reflow(text: str, line_length: int) -> str:
     return "\n".join([lines[0], lines[1], " ".join(lines[2:])])
 
 
+# A speaker's dash: at the start of the text or after whitespace, so the
+# hyphen in "wi-fi" never opens a line.
+_SPEAKER_DASH = re.compile(r"(?:^|(?<=\s))-")
+
+
+def lay_out_cue(source: str, translated: str, line_length: int) -> str:
+    """The translated cue as it should appear on screen.
+
+    Cues reach the model on one line (two-line cues used to come back as two
+    items), so a two-speaker cue returns as "-¿Mmm? -¿Alguna opinión?". When
+    every source line opened with a dash and the translation has the same
+    number of speaker dashes, each speaker gets its own line again. Anything
+    else is reflowed as usual.
+    """
+    source_lines = [line.strip() for line in source.strip().split("\n")]
+    flat = " ".join(translated.split())
+    if len(source_lines) >= 2 and all(line.startswith("-") for line in source_lines):
+        starts = [m.start() for m in _SPEAKER_DASH.finditer(flat)]
+        if starts and starts[0] == 0 and len(starts) == len(source_lines):
+            ends = starts[1:] + [len(flat)]
+            return "\n".join(flat[a:b].strip() for a, b in zip(starts, ends))
+    return reflow(translated.strip(), line_length=line_length)
+
+
 # ---------------------------------------------------------------------------
 # SrtWriter
 # ---------------------------------------------------------------------------
@@ -158,7 +183,7 @@ class SrtWriter:
                 for cue_meta, part in zip(cue_batches, parts):
                     # Detect line_length from chunk meta if stored, else 42
                     line_length = meta.get("line_length", 42)
-                    reflowed = reflow(part.strip(), line_length=line_length)
+                    reflowed = lay_out_cue(cue_meta["text"], part, line_length)
                     subtitles.append(
                         srt.Subtitle(
                             index=cue_meta["cue_index"],
@@ -171,7 +196,7 @@ class SrtWriter:
                 # Single-cue mode (from SrtReader directly, not batched)
                 cue_index = meta.get("cue_index", len(subtitles) + 1)
                 line_length = meta.get("line_length", 42)
-                reflowed = reflow(translated_text.strip(), line_length=line_length)
+                reflowed = lay_out_cue(chunk.source_text, translated_text, line_length)
                 subtitles.append(
                     srt.Subtitle(
                         index=cue_index,

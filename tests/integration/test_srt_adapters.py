@@ -401,3 +401,55 @@ class TestSrtWriter:
             assert parsed[2].start == timedelta(seconds=0, milliseconds=100)
         finally:
             os.unlink(out_path)
+
+    def _write_cues(self, cues: list[tuple[str, str]]) -> list[str]:
+        """Write one batch of (source, translation) cues; return the contents."""
+        chunk = Chunk(
+            index=0,
+            source_text="\n\n".join(s for s, _ in cues),
+            translated_text="\n\n".join(t for _, t in cues),
+            status=ChunkStatus.DONE,
+            meta={
+                "cue_batches": [
+                    {
+                        "cue_index": i,
+                        "start": f"00:00:0{i},000",
+                        "end": f"00:00:0{i},900",
+                        "text": s,
+                    }
+                    for i, (s, _) in enumerate(cues, start=1)
+                ],
+                "line_length": 42,
+            },
+        )
+        with tempfile.NamedTemporaryFile(suffix=".srt", delete=False, mode="w", encoding="utf-8") as f:
+            out_path = f.name
+        try:
+            self.writer.write([chunk], str(FIXTURES / "simple.srt"), out_path)
+            with open(out_path, encoding="utf-8") as f:
+                return [s.content for s in srt.parse(f.read())]
+        finally:
+            os.unlink(out_path)
+
+    def test_dialogue_cue_puts_each_speaker_on_its_own_line(self):
+        """Cues are sent to the model on one line, so a two-speaker cue comes
+        back as "-¿Mmm? -¿Alguna opinión?". When every source line opened with
+        a dash, the translation is split before each speaker's dash."""
+        contents = self._write_cues([("-Hm?\n-Any thoughts?", "-¿Mmm? -¿Alguna opinión?")])
+        assert contents == ["-¿Mmm?\n-¿Alguna opinión?"]
+
+    def test_dialogue_split_keeps_hyphenated_words_and_falls_back_on_mismatch(self):
+        """Only a dash after a space opens a speaker; a translation whose dashes
+        do not match the source's speakers is reflowed as before."""
+        contents = self._write_cues(
+            [
+                ("-Is the Wi-Fi on?\n-No.", "-¿Está el wi-fi? -No."),
+                ("-Hello.\n-Hi.", "Hola. Hola."),
+            ]
+        )
+        assert contents == ["-¿Está el wi-fi?\n-No.", "Hola. Hola."]
+
+    def test_plain_cue_is_reflowed_onto_one_line_when_it_fits(self):
+        """A non-dialogue cue sent on one line keeps the usual reflow."""
+        contents = self._write_cues([("I feel like she was\nabout to go.", "Creo que estaba a punto de irse.")])
+        assert contents == ["Creo que estaba a punto de irse."]

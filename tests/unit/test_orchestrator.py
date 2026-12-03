@@ -2936,6 +2936,48 @@ def test_srt_wrong_array_length_retries_then_succeeds():
     assert result.status == JobStatus.DONE
 
 
+def test_srt_translation_shifted_onto_source_lines_is_retried():
+    """An array with the right count can still be shifted: the model rendered
+    source LINE k as item k. It is rejected like a count mismatch (never
+    stored), retried, and the reason is recorded."""
+    store = InMemoryCheckpointStore()
+    cues = [
+        "I feel like she was about to\nmake an important point.",
+        "Okay.",
+        "So the question would be like,\nwould there be a role for her",
+        "No.",
+        "Because I think it will yield\nresults that will surprise everyone.",
+        "Hm?",
+        "But it takes time and energy\nand effort and somebody to care.",
+        "So.",
+    ]
+    lines = [line for cue in cues for line in cue.split("\n")]
+
+    def spanish(texts: list[str]) -> list[str]:
+        return ["z" * round(len(" ".join(t.split("\n"))) * 1.15) for t in texts]
+
+    class ShiftedOnceProvider(FakeTranslationProvider):
+        def translate(self, system, user, model, segment_count=None):
+            n = len(self.call_log)
+            self.call_log.append((system, user, model))
+            items = spanish(lines[: len(cues)]) if n == 0 else spanish(cues)
+            unit = TranslationUnit(translations=items, summary_update="Summary.")
+            return TranslationResult(unit=unit, usage=Usage())
+
+    provider = ShiftedOnceProvider()
+    orch, _, _ = make_orchestrator(provider=provider, store=store)
+    config = make_config()
+    job = make_job(config, total=1)
+
+    run_job(orch, job, [make_srt_chunk(cues)], store=store)
+
+    assert len(provider.call_log) == 2
+    saved = store.load_chunks(job.id)[0]
+    assert saved.status == ChunkStatus.DONE
+    assert saved.translated_text == "\n\n".join(spanish(cues))
+    assert "cue shift" in saved.attempt_errors
+
+
 def test_srt_wrong_array_length_marks_chunk_failed():
     """Persistent misalignment on a cue-batch chunk: 3 attempts, then the
     chunk ends FAILED — NOT silently accepted as best effort. A best-effort
@@ -2974,9 +3016,10 @@ def test_srt_wrong_array_length_marks_chunk_failed():
 
 def test_srt_user_prompt_numbers_segments():
     """Cue-batch chunks send the segments with explicit [k] index markers so
-    segment boundaries are unambiguous (a model splitting a two-line cue into
-    two items caused chunk-wide fallback to source text). The checkpoint
-    format stays marker-free."""
+    segment boundaries are unambiguous. A cue's own line breaks are sent as
+    spaces: models split two-line cues into two items (35 of 37 rejected
+    attempts on a real film), and the SrtWriter re-wraps every cue anyway.
+    The checkpoint format stays marker-free."""
     store = InMemoryCheckpointStore()
     provider = FakeTranslationProvider(
         canned_unit=TranslationUnit(
@@ -2991,7 +3034,7 @@ def test_srt_user_prompt_numbers_segments():
     run_job(orch, job, chunks, store=store)
 
     _, user, _ = provider.call_log[0]
-    assert user == "[1]\na\nb\n\n[2]\nc"
+    assert user == "[1]\na b\n\n[2]\nc"
     saved = store.load_chunks(job.id)
     assert saved[0].translated_text == "uno\ndos\n\ntres"
 
